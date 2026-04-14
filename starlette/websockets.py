@@ -11,6 +11,8 @@ from starlette.types import Message, Receive, Scope, Send
 
 
 class WebSocketState(enum.Enum):
+    """Represents the state of a WebSocket connection."""
+
     CONNECTING = 0
     CONNECTED = 1
     DISCONNECTED = 2
@@ -18,12 +20,16 @@ class WebSocketState(enum.Enum):
 
 
 class WebSocketDisconnect(Exception):
+    """Raised when a WebSocket is disconnected."""
+
     def __init__(self, code: int = 1000, reason: str | None = None) -> None:
         self.code = code
         self.reason = reason or ""
 
 
 class WebSocket(HTTPConnection[StateT]):
+    """An ASGI WebSocket connection."""
+
     def __init__(self, scope: Scope, receive: Receive, send: Send) -> None:
         super().__init__(scope)
         assert scope["type"] == "websocket"
@@ -102,6 +108,7 @@ class WebSocket(HTTPConnection[StateT]):
         subprotocol: str | None = None,
         headers: Iterable[tuple[bytes, bytes]] | None = None,
     ) -> None:
+        """Accept the incoming WebSocket connection."""
         headers = headers or []
 
         if self.client_state == WebSocketState.CONNECTING:  # pragma: no branch
@@ -114,6 +121,7 @@ class WebSocket(HTTPConnection[StateT]):
             raise WebSocketDisconnect(message["code"], message.get("reason"))
 
     async def receive_text(self) -> str:
+        """Receive a text message from the WebSocket."""
         if self.application_state != WebSocketState.CONNECTED:
             raise RuntimeError('WebSocket is not connected. Need to call "accept" first.')
         message = await self.receive()
@@ -121,6 +129,7 @@ class WebSocket(HTTPConnection[StateT]):
         return cast(str, message["text"])
 
     async def receive_bytes(self) -> bytes:
+        """Receive a bytes message from the WebSocket."""
         if self.application_state != WebSocketState.CONNECTED:
             raise RuntimeError('WebSocket is not connected. Need to call "accept" first.')
         message = await self.receive()
@@ -128,6 +137,7 @@ class WebSocket(HTTPConnection[StateT]):
         return cast(bytes, message["bytes"])
 
     async def receive_json(self, mode: str = "text") -> Any:
+        """Receive a JSON message from the WebSocket, deserialized into a Python object."""
         if mode not in {"text", "binary"}:
             raise RuntimeError('The "mode" argument should be "text" or "binary".')
         if self.application_state != WebSocketState.CONNECTED:
@@ -142,6 +152,7 @@ class WebSocket(HTTPConnection[StateT]):
         return json.loads(text)
 
     async def iter_text(self) -> AsyncIterator[str]:
+        """Iterate over text messages until the WebSocket disconnects."""
         try:
             while True:
                 yield await self.receive_text()
@@ -149,6 +160,7 @@ class WebSocket(HTTPConnection[StateT]):
             pass
 
     async def iter_bytes(self) -> AsyncIterator[bytes]:
+        """Iterate over bytes messages until the WebSocket disconnects."""
         try:
             while True:
                 yield await self.receive_bytes()
@@ -156,6 +168,7 @@ class WebSocket(HTTPConnection[StateT]):
             pass
 
     async def iter_json(self) -> AsyncIterator[Any]:
+        """Iterate over JSON messages until the WebSocket disconnects."""
         try:
             while True:
                 yield await self.receive_json()
@@ -163,12 +176,15 @@ class WebSocket(HTTPConnection[StateT]):
             pass
 
     async def send_text(self, data: str) -> None:
+        """Send a text message to the WebSocket."""
         await self.send({"type": "websocket.send", "text": data})
 
     async def send_bytes(self, data: bytes) -> None:
+        """Send a bytes message to the WebSocket."""
         await self.send({"type": "websocket.send", "bytes": data})
 
     async def send_json(self, data: Any, mode: str = "text") -> None:
+        """Send a JSON-serializable object to the WebSocket."""
         if mode not in {"text", "binary"}:
             raise RuntimeError('The "mode" argument should be "text" or "binary".')
         text = json.dumps(data, separators=(",", ":"), ensure_ascii=False)
@@ -178,9 +194,11 @@ class WebSocket(HTTPConnection[StateT]):
             await self.send({"type": "websocket.send", "bytes": text.encode("utf-8")})
 
     async def close(self, code: int = 1000, reason: str | None = None) -> None:
+        """Close the WebSocket connection."""
         await self.send({"type": "websocket.close", "code": code, "reason": reason or ""})
 
     async def send_denial_response(self, response: Response) -> None:
+        """Send an HTTP response to deny the WebSocket connection."""
         if "websocket.http.response" in self.scope.get("extensions", {}):
             await response(self.scope, self.receive, self.send)
         else:
@@ -188,6 +206,8 @@ class WebSocket(HTTPConnection[StateT]):
 
 
 class WebSocketClose:
+    """An ASGI application that closes the WebSocket connection."""
+
     def __init__(self, code: int = 1000, reason: str | None = None) -> None:
         self.code = code
         self.reason = reason or ""
